@@ -41,7 +41,7 @@ for m in re.finditer(r'\[(_\w+)\]\s*=\s*LAYOUT\(', km_block):
 enc = {}
 enc_src = strip_comments(src[src.index('encoder_map'):])
 for m in re.finditer(r'\[(_\w+)\]\s*=\s*\{(.*?)\}\s*,?\s*\n', enc_src):
-    enc[m.group(1)] = re.findall(r'ENCODER_CCW_CW\((\w+),\s*(\w+)\)', m.group(2))
+    enc[m.group(1)] = re.findall(r'ENCODER_CCW_CW\(\s*(\w+(?:\(\w+\))?)\s*,\s*(\w+(?:\(\w+\))?)\s*\)', m.group(2))
 
 layer_names = [n for n, _ in layers]
 for n, keys in layers:
@@ -51,7 +51,9 @@ LABELS = {
     'KC_ESC': 'Esc', 'KC_GRV': '`', 'KC_BSPC': '⌫ Bksp', 'KC_TAB': 'Tab', 'KC_LSFT': '⇧ Shift', 'KC_RSFT': '⇧ Shift',
     'KC_SCLN': ';', 'KC_QUOT': "'", 'KC_COMM': ',', 'KC_DOT': '.', 'KC_SLSH': '/', 'KC_MUTE': 'Mute',
     'KC_LCTL': 'Ctrl', 'KC_RCTL': 'Ctrl', 'KC_LGUI': 'Win', 'KC_LALT': 'Alt', 'KC_RALT': 'AltGr',
-    'KC_SPC': 'Space', 'KC_ENT': 'Enter', 'KC_LOWER': 'LOWER', 'KC_RAISE': 'RAISE', 'KC_ADJUST': 'ADJUST',
+    'KC_SPC': 'Space', 'KC_ENT': 'Enter', 'TL_LOWR': 'LOWER', 'TL_UPPR': 'RAISE', 'MO(_ADJUST)': 'ADJUST',
+    'KC_HOME': 'Home', 'KC_END': 'End', 'KC_PGUP': 'PgUp', 'KC_PGDN': 'PgDn',
+    'C(KC_LEFT)': 'Word ←', 'C(KC_RGHT)': 'Word →',
     'KC_EXLM': '!', 'KC_AT': '@', 'KC_HASH': '#', 'KC_DLR': '$', 'KC_PERC': '%', 'KC_CIRC': '^', 'KC_AMPR': '&',
     'KC_ASTR': '*', 'KC_LPRN': '(', 'KC_RPRN': ')', 'KC_PIPE': '|', 'KC_EQL': '=', 'KC_MINS': '-', 'KC_PLUS': '+',
     'KC_LCBR': '{', 'KC_RCBR': '}', 'KC_LBRC': '[', 'KC_RBRC': ']', 'KC_UNDS': '_', 'KC_QUES': '?', 'KC_BSLS': '\\',
@@ -92,13 +94,18 @@ def category(kc):
         return 'danger'
     if kc.startswith('RGB_'):
         return 'rgb'
-    if kc in ('KC_LOWER', 'KC_RAISE', 'KC_ADJUST') or kc.startswith('TO('):
+    if kc.startswith(('TL_', 'MO(', 'TO(')):
         return 'layer'
     if kc in ('KC_LSFT', 'KC_RSFT', 'KC_LCTL', 'KC_RCTL', 'KC_LGUI', 'KC_LALT', 'KC_RALT'):
         return 'mod'
-    if kc in ('KC_LEFT', 'KC_DOWN', 'KC_UP', 'KC_RGHT'):
+    if kc in ('KC_LEFT', 'KC_DOWN', 'KC_UP', 'KC_RGHT', 'KC_HOME', 'KC_END', 'KC_PGUP', 'KC_PGDN'):
         return 'nav'
     return ''
+
+
+def knob_label(kc):
+    # bare arrows on a knob read better as line movement
+    return {'KC_UP': 'Line ↑', 'KC_DOWN': 'Line ↓'}.get(kc, label(kc))
 
 
 U = 58  # px per key unit
@@ -124,6 +131,8 @@ for li, (lname, keys) in enumerate(layers):
             if cat:
                 cls.append(cat)
             text = label(kc); title = kc
+            if cat == 'nav' and len(text) == 1:
+                cls.append('big')
         if i in ENC_IDX:
             cls.append('enc')
             side = 0 if i == ENC_IDX[0] else 1
@@ -132,7 +141,7 @@ for li, (lname, keys) in enumerate(layers):
         cells.append(f'<div class="{" ".join(cls)}" style="{style}" title="{html.escape(title)}">'
                      f'<span>{html.escape(text)}</span></div>')
     knobs = ''.join(
-        f'<div class="knob"><b>{"Left" if s == 0 else "Right"} knob</b> ⟲ {html.escape(label(ccw))} &nbsp;·&nbsp; ⟳ {html.escape(label(cw))}</div>'
+        f'<div class="knob"><b>{"Left" if s == 0 else "Right"} knob</b> ⟲ {html.escape(knob_label(ccw))} &nbsp;·&nbsp; ⟳ {html.escape(knob_label(cw))}</div>'
         for s, (ccw, cw) in enumerate(enc[lname]))
     sections.append(f'''
 <section style="--c:{colour}">
@@ -167,7 +176,8 @@ header h2 {{ margin:0; font-size:18px; letter-spacing:.04em; }}
 .key.none {{ background:#191a20; border-color:#23242c; }}
 .key.mod {{ background:#353845; color:#c9cbe0; }}
 .key.layer {{ background:color-mix(in srgb, var(--c) 45%, #2c2e38); border-color:var(--c); color:#fff; }}
-.key.nav {{ background:#2d3a33; border-color:#3f5a4a; color:#bfe9cf; font-size:16px; }}
+.key.nav {{ background:#2d3a33; border-color:#3f5a4a; color:#bfe9cf; }}
+.key.big {{ font-size:16px; }}
 .key.rgb {{ background:#3a2f45; border-color:#5b4670; color:#e2ccff; }}
 .key.danger {{ background:#4a2326; border-color:#7a3036; color:#ffc9cc; }}
 .key.enc {{ border-radius:50%; outline:2px solid #6b6d7c; outline-offset:2px; }}
@@ -184,7 +194,7 @@ The circled keys are the encoder push-buttons; knob rotation is listed under eac
   <span><i style="background:#191a20;border:1px solid #2a2b35"></i>Does nothing</span>
   <span><i style="background:#6a5a9a"></i>Layer key</span>
   <span><i style="background:#353845"></i>Modifier</span>
-  <span><i style="background:#2d3a33"></i>Arrows</span>
+  <span><i style="background:#2d3a33"></i>Navigation</span>
   <span><i style="background:#3a2f45"></i>RGB control</span>
   <span><i style="background:#4a2326"></i>System (bootloader, reboot, EEPROM)</span>
 </div>
