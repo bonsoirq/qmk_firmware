@@ -1,0 +1,66 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this repo is
+
+A personal fork of QMK firmware (`origin` = bonsoirq/qmk_firmware, `upstream` = qmk/qmk_firmware) used only to build firmware for one DIY **Sofle RGB** split keyboard. The only code that matters is the custom keymap:
+
+```
+keyboards/sofle/keymaps/rgb_bonsoirq_via/   # keymap.c, config.h, rules.mk
+```
+
+Work happens on branch `rgb-via`. The fork's `master` was last synced with upstream in Aug 2024. Everything else in the tree is stock QMK: change it only when there is no other way. Don't merge or rebase onto upstream unless the user asks. Upstream QMK has changed a lot since then (keycode renames, keymaps moved to `qmk_userspace`), so expect breakage.
+
+## Working with the user (hardware in the loop)
+
+Flashing and testing need someone to physically handle the keyboard. Whenever a step needs that (plugging or unplugging a half, entering the bootloader, copying a `.uf2`, pressing keys, checking LEDs/OLED/encoders), **tell the user exactly what to do, then stop and wait for them to confirm** before you continue. Never assume a flash worked or a key behaves a certain way.
+
+## Hardware facts
+
+- Controllers: **RP2040 Pro Micro-compatible boards**, confirmed on both halves (Dec 2026): its bootloader enumerates as `2e8a:0003` "RP2 Boot" with an `RPI-RP2` drive. Always build with QMK's converter (`CONVERT_TO=promicro_rp2040`). The old AVR `.hex` in the repo root comes from an earlier ATmega32U4 setup and isn't used.
+- `MASTER_LEFT` is set in `config.h`: the USB cable must go into the **left** half. Both halves run the same firmware image, but each half must be flashed separately.
+- RGB uses **RGBLIGHT** (not RGB Matrix): 70 WS2812 LEDs, `RGBLED_SPLIT {35, 35}`, data pin `D3` (the converter remaps it). LED indices `0–34` are the left half and `35–69` the right half. That's why the segment macros in `keymap.c` add `35+` for the right half.
+- 2 encoders (left: volume, right: mouse wheel; RGB val/sat on ADJUST), configured with `ENCODER_MAP_ENABLE`. `ENCODER_DIRECTION_FLIP` is set.
+- OLED: the master shows layer status (rotated 270°) and the slave shows the logo.
+- The pin and matrix definitions live in `keyboards/sofle/rev1/keyboard.json` (data-driven). `keyboards/sofle/info.json` holds the shared features.
+
+## Build & flash
+
+The `qmk` CLI comes from the CachyOS/Arch `extra` repo (`pacman -S qmk`, which pulls in the toolchains and udev rules). This QMK snapshot also needs `python-appdirs`, which the newer `qmk` package no longer installs. `user.qmk_home` points at this checkout. The system compilers (gcc 16) are much newer than this 2024 QMK snapshot, so watch for new warnings that are treated as errors.
+
+```bash
+# RP2040 controllers (current setup)
+qmk compile -kb sofle/rev1 -km rgb_bonsoirq_via -e CONVERT_TO=promicro_rp2040
+#   -> sofle_rev1_rgb_bonsoirq_via_promicro_rp2040.uf2 in the repo root
+
+# AVR Pro Micro (legacy)
+qmk compile -kb sofle/rev1 -km rgb_bonsoirq_via
+#   -> sofle_rev1_rgb_bonsoirq_via.hex
+
+# Make equivalent / Docker
+make sofle/rev1:rgb_bonsoirq_via CONVERT_TO=promicro_rp2040
+util/docker_build.sh sofle/rev1:rgb_bonsoirq_via   # pass the CONVERT_TO env through if needed
+
+qmk lint -kb sofle/rev1 -km rgb_bonsoirq_via        # sanity check of keymap/config
+qmk clean                                           # wipe .build/
+```
+
+Flashing RP2040: put the half into its bootloader. A **double tap** of the PCB reset button works (the converter's QMK_PM2040 board enables double-tap reset with a 500 ms window); a single tap just reboots. On the left half, `QK_BOOT` also works: hold ADJUST (right thumb) and press the top-left key. The half then appears as the `RPI-RP2` drive (`2e8a:0003`). **This machine doesn't automount it, and Claude can't mount it** (polkit needs an interactive agent). Ask the user to mount it (`udisksctl mount -b /dev/disk/by-label/RPI-RP2` or via the file manager), then copy the `.uf2` to `/run/media/$USER/RPI-RP2/` and `sync`. `qmk flash` relies on the same mount, so it hangs without one. Repeat for the other half. Never plug or unplug the TRRS cable while USB is connected. After changing split, EEPROM, or RGB layout settings, it can help to clear EEPROM (`EE_CLR` on ADJUST).
+
+Build outputs land in the repo root (`*.hex`, `*.uf2`, `*.bin`) and in `.build/`. There are no tests to run for the keymap: compile success plus the user checking on the real hardware is the verification loop.
+
+## Keymap architecture (`keymap.c`)
+
+- Layers enum: `_QWERTY (0)`, `_COLEMAKDH`, `_LOWER`, `_RAISE`, `_ADJUST`. LOWER/RAISE are custom keycodes (`KC_LOWER`/`KC_RAISE`) handled in `process_record_user` with `update_tri_layer` → holding both gives ADJUST. The ADJUST key on the right thumb also enables it directly. `KC_QWERTY`/`KC_CLMKDH` set the persistent default layer.
+- The **RGB layer indicators** use `rgblight_layers`. `my_rgb_layers[]` (RGBLIGHT_LAYERS_LIST) is indexed by position, and `layer_state_set_user` turns those indices on and off. The index order in the list must match the indices used in `layer_state_set_user`. They don't follow the enum order, so check both when you add or reorder layers.
+- The `SET_*` macros build RGBLIGHT segments from LED index ranges, for example `SET_LAYER_ID` lights the indicator, underglow, outer column and thumb LEDs on both halves.
+- `encoder_map` needs one entry per layer. Keep it in sync with the layers enum.
+- `keyboard_post_init_user` forces `rgblight_mode(10)` at boot.
+- The ASCII-art comments above each layer are hand-maintained and can drift from the actual `LAYOUT(...)`. Trust the code.
+
+## Config gotchas (`config.h` / `rules.mk`)
+
+- Despite the keymap name, `VIA_ENABLE` is **not** set in `rules.mk`, so VIA doesn't currently work with this firmware.
+- `config.h` was adapted from the stock `rgb_default` keymap and contains dead or duplicated defines. Example: the `RGB_MATRIX_*` block only applies if `RGB_MATRIX_ENABLE` is set, and it isn't.
+- Use the keycode names of this QMK snapshot (for example `MS_WHLU`, `RGB_HUI`, `QK_BOOT`). If a newer name doesn't compile, check `quantum/keycodes.h`.

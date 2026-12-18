@@ -24,6 +24,7 @@
 
 
 #define MASTER_LEFT
+#define SPLIT_WATCHDOG_ENABLE
 // #define MASTER_RIGHT
 // #define EE_HANDS
 
