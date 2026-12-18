@@ -46,6 +46,7 @@ Build outputs land in the repo root (`*.hex`, `*.uf2`, `*.bin`) and in `.build/`
 - Layers enum: `_QWERTY (0)`, `_LOWER`, `_RAISE`, `_ADJUST` (Colemak-DH was removed in Dec 2026). The thumb keys use QMK's tri-layer feature: `TL_LOWR`/`TL_UPPR`, and holding both gives ADJUST. `MO(_ADJUST)` on the right outer thumb gives ADJUST directly. The default tri-layer numbers (1/2/3 in `quantum/tri_layer.h`) match the enum, so reordering layers needs `TRI_LAYER_*_LAYER` defines. There are no custom keycodes and no `process_record_user`.
 - The **RGB layer indicators** use `rgblight_layers`. `my_rgb_layers[]` (RGBLIGHT_LAYERS_LIST) is indexed by position, and `layer_state_set_user` turns those indices on and off. The index order in the list must match the indices used in `layer_state_set_user`. Right now they follow the enum order (0–3). Keep both in sync when you add or reorder layers.
 - The `SET_*` macros build RGBLIGHT segments from LED index ranges, for example `SET_LAYER_ID` lights the indicator, underglow, outer column and thumb LEDs on both halves.
+- The ADJUST numpad uses keypad keycodes (`KC_P0`–`KC_P9`, kept on purpose). With the computer's NumLock off they act as arrows/Home/End/PgUp/PgDn, which looks like RAISE leaking through. Fix: `KC_NUM` on ADJUST.
 - `encoder_map` needs one entry per layer. Keep it in sync with the layers enum.
 - `keyboard_post_init_user` forces `rgblight_mode(10)` at boot.
 - The ASCII-art comments above each layer are hand-maintained and can drift from the actual `LAYOUT(...)`. Trust the code.
