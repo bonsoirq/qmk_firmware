@@ -77,12 +77,25 @@ def bongo_frames(name):
         out.append(img.crop((22, 0, 86, 32)))
     return out
 
+def logo_small(text='bonsoirq'):
+    """Text fitted into 64x32 (1 px margin), for the slave's right half."""
+    img, d = canvas(64, 32)
+    for size in range(24, 6, -1):
+        font = ImageFont.truetype(font_path, size)
+        l, t, r, b = font.getbbox(text)
+        if r - l <= 62 and b - t <= 30:
+            break
+    d.text(((64 - (r - l)) // 2 - l, (32 - (b - t)) // 2 - t), text, font=font, fill=1)
+    return img
+
+
 idle, prep, tap = bongo_frames('idle'), bongo_frames('prep'), bongo_frames('tap')
 art = {
     'icon_base': icon_base(),
     'icon_lower': icon_arrow(False),
     'icon_raise': icon_arrow(True),
     'icon_adjust': icon_gear(),
+    'logo_small': logo_small(),
     **{f'cat_idle{i}': f for i, f in enumerate(idle)},
     'cat_prep': prep[0],
     **{f'cat_tap{i}': f for i, f in enumerate(tap)},
@@ -101,6 +114,7 @@ cats = [n for n in art if n.startswith('cat_')]
 sheet = Image.new('L', (4 * 65, 33 * (1 + (len(cats) + 3) // 4)), 80)
 for i, n in enumerate(['icon_base', 'icon_lower', 'icon_raise', 'icon_adjust']):
     sheet.paste(art[n].convert('L'), (i * 33, 0))
+sheet.paste(art['logo_small'].convert('L'), (4 * 33, 0))
 for i, n in enumerate(cats):
     sheet.paste(art[n].convert('L'), ((i % 4) * 65, 33 * (1 + i // 4)))
 sheet.resize((sheet.width * 4, sheet.height * 4), Image.NEAREST).save(out_png)

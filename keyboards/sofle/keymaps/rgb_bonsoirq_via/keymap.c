@@ -317,47 +317,29 @@ static void render_master(void) {
 #endif
 }
 
-// Slave: 128x32 landscape. Cat on the left 64 px, WPM sparkline on the right.
-static uint8_t wpm_hist[62]; // one sample per second, x = 66..127
-
-static void sample_wpm(void) {
-    static uint16_t t;
-    if (timer_elapsed(t) < 1000) return;
-    t = timer_read();
-    memmove(wpm_hist, wpm_hist + 1, sizeof(wpm_hist) - 1);
-    wpm_hist[sizeof(wpm_hist) - 1] = get_current_wpm();
-}
-
-// Bongo cat (frames from keyboards/horrortroll/handwired_k552/lib/bongocat.c): idle loop, paws up when typing slowly, tapping when fast.
-static void render_cat(uint8_t wpm) {
+// Slave: 128x32 landscape. Cat on the left 64 px, small logo on the right.
+// No WPM tracking: the cat runs its own loop, idle 10-15 s, then "types" for 3-8 s.
+// Frames from keyboards/horrortroll/handwired_k552/lib/bongocat.c.
+static void render_cat(void) {
     static const char *const idle[] = {cat_idle0, cat_idle1, cat_idle2, cat_idle3, cat_idle4};
+    static bool              typing = true; // flips to idle on the first call
+    static uint32_t          phase_start, phase_end;
     static uint16_t          t;
     static uint8_t           n;
-    // tap faster the faster you type; the idle loop runs at a calm 200 ms per frame
-    if (timer_elapsed(t) > (wpm < 20 ? 200 : wpm > 100 ? 80 : 240 - wpm * 8 / 5)) {
+    if (timer_expired32(timer_read32(), phase_end)) {
+        typing      = !typing;
+        phase_start = timer_read32();
+        phase_end   = phase_start + (typing ? 3000 + rand() % 5000 : 10000 + rand() % 5000);
+    }
+    if (timer_elapsed(t) > (typing ? 120 : 300)) {
         t = timer_read();
         n++;
     }
-    const char *frame = wpm == 0 ? idle[n % 5] : wpm < 20 ? cat_prep : n % 2 ? cat_tap1 : cat_tap0;
+    const char *frame = !typing                                ? idle[n % 5]
+                        : timer_elapsed32(phase_start) < 400 ? cat_prep // paws up before tapping
+                        : n % 2                                ? cat_tap1
+                                                               : cat_tap0;
     blit(frame, 64, 4, 0, 0, OLED_DISPLAY_WIDTH);
-}
-
-static void render_sparkline(uint8_t wpm) {
-    oled_set_cursor(11, 0);
-    oled_write_P(PSTR("WPM "), false);
-    oled_write(get_u8_str(wpm, ' '), false);
-
-    uint8_t max = 40;
-    for (uint8_t i = 0; i < sizeof(wpm_hist); i++) {
-        if (wpm_hist[i] > max) max = wpm_hist[i];
-    }
-    for (uint8_t i = 0; i < sizeof(wpm_hist); i++) {
-        uint8_t h = (uint16_t)wpm_hist[i] * 21 / max; // y 10..31, baseline at 31
-        for (uint8_t y = 10; y < 31; y++) {
-            oled_write_pixel(66 + i, y, y >= 31 - h);
-        }
-        oled_write_pixel(66 + i, 31, true);
-    }
 }
 
 #define STAR_COUNT 24
@@ -392,15 +374,13 @@ static void render_slave(void) {
         oled_clear();
         view = next;
     }
-    sample_wpm();
-    uint8_t wpm = get_current_wpm();
     switch (view) {
         case SPLASH:
             render_logo();
             break;
         case MAIN:
-            render_cat(wpm);
-            render_sparkline(wpm);
+            render_cat();
+            blit(logo_small, 64, 4, 64, 0, OLED_DISPLAY_WIDTH);
             break;
         case SAVER:
             render_starfield(init);

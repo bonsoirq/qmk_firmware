@@ -82,7 +82,8 @@
 #endif
 
 
-// OLEDs: the slave's cat/sparkline and screen timeout need the master's WPM and activity time.
-#define SPLIT_WPM_ENABLE
+// OLEDs: the slave's screensaver and screen timeout need the master's activity time.
+// 400 kHz I2C (default 100 kHz): OLED updates block the main loop, so animations cost 4x less scan time.
+#define I2C1_CLOCK_SPEED 400000
 #define SPLIT_ACTIVITY_ENABLE
 #define OLED_TIMEOUT 0 // timeout handled in oled_task_user
