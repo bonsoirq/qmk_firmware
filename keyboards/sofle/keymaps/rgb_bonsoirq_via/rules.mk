@@ -8,3 +8,6 @@ LTO_ENABLE = yes
 OLED_ENABLE = yes
 VIA_ENABLE = yes
 TRI_LAYER_ENABLE = yes
+
+# RP2040 Pro Micro-compatible controllers (old CONVERT_TO=promicro_rp2040 alias)
+CONVERT_TO = sparkfun_pm2040

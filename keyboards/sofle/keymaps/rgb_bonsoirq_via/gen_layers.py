@@ -61,9 +61,9 @@ LABELS = {
     'KC_MNXT': '⏭ Next', 'KC_CAPS': 'Caps', 'KC_LEFT': '←', 'KC_DOWN': '↓', 'KC_UP': '↑', 'KC_RGHT': '→',
     'KC_UNDO': 'Undo', 'KC_CUT': 'Cut', 'KC_COPY': 'Copy', 'KC_PASTE': 'Paste', 'KC_DEL': 'Del',
     'QK_BOOT': 'Boot­loader', 'QK_REBOOT': 'Reboot', 'EE_CLR': 'EEPROM clear', 'KC_NUM': 'NumLk',
-    'KC_PDOT': 'Num .', 'RGB_HUI': 'Hue +', 'RGB_HUD': 'Hue −', 'RGB_TOG': 'RGB on/off', 'RGB_MOD': 'RGB mode',
+    'KC_PDOT': 'Num .', 'UG_HUEU': 'Hue +', 'UG_HUED': 'Hue −', 'UG_TOGG': 'RGB on/off', 'UG_NEXT': 'RGB mode',
     'KC_VOLD': 'Vol −', 'KC_VOLU': 'Vol +', 'MS_WHLD': 'Scroll ↓', 'MS_WHLU': 'Scroll ↑',
-    'RGB_VAD': 'Bright −', 'RGB_VAI': 'Bright +', 'RGB_SAD': 'Sat −', 'RGB_SAI': 'Sat +',
+    'UG_VALD': 'Bright −', 'UG_VALU': 'Bright +', 'UG_SATD': 'Sat −', 'UG_SATU': 'Sat +',
 }
 LAYER_INFO = {  # display name, LED colour, how to reach it
     '_QWERTY': ('QWERTY', '#DAA520', 'Base layer'),
@@ -92,7 +92,7 @@ def label(kc):
 def category(kc):
     if kc in ('QK_BOOT', 'QK_REBOOT', 'EE_CLR'):
         return 'danger'
-    if kc.startswith('RGB_'):
+    if kc.startswith(('RGB_', 'UG_')):
         return 'rgb'
     if kc.startswith(('TL_', 'MO(', 'TO(')):
         return 'layer'
