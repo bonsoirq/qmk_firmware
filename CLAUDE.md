@@ -22,7 +22,7 @@ Flashing and testing need someone to physically handle the keyboard. Whenever a 
 - `MASTER_LEFT` is set in `config.h`: the USB cable must go into the **left** half. Both halves run the same firmware image, but each half must be flashed separately.
 - RGB uses **RGBLIGHT** (not RGB Matrix): 70 WS2812 LEDs, `RGBLED_SPLIT {35, 35}`, data pin `D3` (the converter remaps it). LED indices `0–34` are the left half and `35–69` the right half. That's why the segment macros in `keymap.c` add `35+` for the right half.
 - 2 encoders (left: volume, right: mouse wheel; RGB val/sat on ADJUST), configured with `ENCODER_MAP_ENABLE`. `ENCODER_DIRECTION_FLIP` is set.
-- OLED: the master shows layer status (rotated 270°) and the slave shows the logo.
+- OLED: the master shows layer status (rotated 270°). The slave shows a "bonsoirq" 128×32 raw bitmap (`render_logo`, `oled_write_raw_P`), not rotated, in SSD1306 page order. To regenerate it, run `/usr/bin/python3 -I keyboards/sofle/keymaps/rgb_bonsoirq_via/gen_logo.py <text> <font.ttf> <out.c> <preview.png>`. It needs PIL, which only the system Python has, not mise's. Paste `out.c` into the `bonsoirq_logo[]` array and check `preview.png` first.
 - The pin and matrix definitions live in `keyboards/sofle/rev1/keyboard.json` (data-driven). `keyboards/sofle/info.json` holds the shared features.
 
 ## Build & flash
@@ -66,4 +66,5 @@ Build outputs land in the repo root (`*.hex`, `*.uf2`, `*.bin`) and in `.build/`
 
 - **VIA is enabled** (`VIA_ENABLE = yes`, the default of 4 dynamic layers matches the keymap). The active keymap is stored on the keyboard, and VIA edits take priority over `keymap.c`. After you change `keymap.c` and flash, the user must clear the keyboard's memory (`EE_CLR` on ADJUST: second row, second key) to see the change. That also resets the RGB settings. VIA only resets its stored keymap by itself when the **build date** (YY-MM-DD, `quantum/via.c`) changes, so flashing twice on the same day keeps the old stored keymap. If the stored keymap makes ADJUST unreachable, use **Bootmagic** instead: hold Esc (top-left, left half) while plugging USB into the left half. That clears EEPROM and enters the bootloader; then just replug.
 - `config.h` was adapted from the stock `rgb_default` keymap. The dead RGB Matrix blocks were removed. Only `RGBLIGHT_EFFECT_RAINBOW_MOOD` is enabled, so `rgblight_mode(10)` in `keyboard_post_init_user` may not select what its number suggests.
+- The USB manufacturer string is overridden to "bonsoirq" in the keymap `config.h` (with `#undef`, because the generated `info_config.h` from `keyboard.json` is included first). VID/PID stay `fc32:0287` so VIA still recognises the keyboard.
 - Use the keycode names of this QMK snapshot (for example `MS_WHLU`, `RGB_HUI`, `QK_BOOT`). If a newer name doesn't compile, check `quantum/keycodes.h`.

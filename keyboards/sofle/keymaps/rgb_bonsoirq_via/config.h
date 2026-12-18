@@ -23,6 +23,11 @@
 ///https://thomasbaart.nl/2018/12/01/reducing-firmware-size-in-qmk/
 
 
+// USB manufacturer string (stock keyboard.json says "JosefAdamcik").
+// info_config.h is included before this file, so undef first.
+#undef MANUFACTURER
+#define MANUFACTURER "bonsoirq"
+
 #define MASTER_LEFT
 #define SPLIT_WATCHDOG_ENABLE
 // #define MASTER_RIGHT
