@@ -18,8 +18,10 @@
 #include QMK_KEYBOARD_H
 
 #define INDICATOR_BRIGHTNESS 30
+#define IDLE_OFF_MS 120000 // OLEDs and LEDs turn off after this much idle time
 
 #define HSV_OVERRIDE_HELP(h, s, v, Override) h, s , Override
+#define HSV_OVERRIDE(hsv, v) HSV_OVERRIDE_HELP(hsv, v) // expands HSV_* names first
 
 // Lights the indicator, underglow, outer column and thumb cluster LEDs on both halves.
 // LEDs 0-34 are the left half, 35-69 the right half.
@@ -136,8 +138,10 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
 
 #ifdef RGBLIGHT_ENABLE
 // RGB layer indicators. The order of this list defines the indices used in layer_state_set_user.
+// BASE: only the indicator LED, so the underglow shows the animated effect.
 const rgblight_segment_t PROGMEM layer_qwerty_lights[] = RGBLIGHT_LAYER_SEGMENTS(
-    SET_LAYER_ID(HSV_GOLDENROD)
+    {0, 1, HSV_OVERRIDE(HSV_GOLDENROD, INDICATOR_BRIGHTNESS)},
+    {35+0, 1, HSV_OVERRIDE(HSV_GOLDENROD, INDICATOR_BRIGHTNESS)}
 );
 const rgblight_segment_t PROGMEM layer_lower_lights[] = RGBLIGHT_LAYER_SEGMENTS(
     SET_LAYER_ID(HSV_TEAL)
@@ -149,26 +153,66 @@ const rgblight_segment_t PROGMEM layer_adjust_lights[] = RGBLIGHT_LAYER_SEGMENTS
     SET_LAYER_ID(HSV_PURPLE)
 );
 
+// Caps Lock: indicator + thumb LEDs red on both halves.
+const rgblight_segment_t PROGMEM caps_lock_lights[] = RGBLIGHT_LAYER_SEGMENTS(
+    {0, 1, HSV_OVERRIDE(HSV_RED, INDICATOR_BRIGHTNESS)},
+    {35+0, 1, HSV_OVERRIDE(HSV_RED, INDICATOR_BRIGHTNESS)},
+    {25, 2, HSV_RED},
+    {35+25, 2, HSV_RED}
+);
+// NumLock off while on ADJUST: the keypad keys would send arrows/Home/End, so warn on the right thumbs.
+const rgblight_segment_t PROGMEM num_lock_off_lights[] = RGBLIGHT_LAYER_SEGMENTS(
+    {35+25, 2, HSV_ORANGE}
+);
+
+// Later entries win where segments overlap, so the lock indicators come last.
 const rgblight_segment_t* const PROGMEM my_rgb_layers[] = RGBLIGHT_LAYERS_LIST(
     layer_qwerty_lights,   // 0
     layer_lower_lights,    // 1
     layer_raise_lights,    // 2
-    layer_adjust_lights    // 3
+    layer_adjust_lights,   // 3
+    caps_lock_lights,      // 4
+    num_lock_off_lights    // 5
 );
+
+// Runs on the master; RGBLIGHT_SPLIT syncs the layer mask to the slave.
+static void update_lock_lights(layer_state_t state, led_t leds) {
+    rgblight_set_layer_state(4, leds.caps_lock);
+    rgblight_set_layer_state(5, layer_state_cmp(state, _ADJUST) && !leds.num_lock);
+}
 
 layer_state_t layer_state_set_user(layer_state_t state) {
     rgblight_set_layer_state(0, layer_state_cmp(state, _QWERTY));
     rgblight_set_layer_state(1, layer_state_cmp(state, _LOWER));
     rgblight_set_layer_state(2, layer_state_cmp(state, _RAISE));
     rgblight_set_layer_state(3, layer_state_cmp(state, _ADJUST));
+    update_lock_lights(state, host_keyboard_led_state());
     return state;
 }
 
-void keyboard_post_init_user(void) {
-    // Enable the LED layers
-    rgblight_layers = my_rgb_layers;
+bool led_update_user(led_t leds) {
+    update_lock_lights(layer_state, leds);
+    return true;
+}
 
-    rgblight_mode(10); // haven't found a way to set this in a more useful way
+void keyboard_post_init_user(void) {
+    // Enable the LED layers. The effect comes from EEPROM (RGBLIGHT_DEFAULT_MODE after EE_CLR).
+    rgblight_layers = my_rgb_layers;
+}
+
+// Turn the LEDs off after IDLE_OFF_MS like the OLEDs; the enable state syncs to the slave.
+// Only re-enables what it disabled, so UG_TOGG off stays off.
+void housekeeping_task_user(void) {
+    static bool idle_off;
+    if (!is_keyboard_master()) return;
+    bool idle = last_input_activity_elapsed() > IDLE_OFF_MS;
+    if (idle && !idle_off && rgblight_is_enabled()) {
+        rgblight_disable_noeeprom();
+        idle_off = true;
+    } else if (!idle && idle_off) {
+        rgblight_enable_noeeprom();
+        idle_off = false;
+    }
 }
 #endif
 
@@ -219,7 +263,6 @@ static void render_logo(void) {
 
 #define OLED_SPLASH_MS 2500   // slave shows the logo after boot
 #define OLED_SAVER_MS 30000   // idle time before the slave starfield
-#define OLED_OFF_MS 120000    // idle time before both screens turn off
 
 // Copy a page-ordered bitmap (w px wide, `pages` tall) into the buffer at x/page.
 static void blit(const char *data, uint8_t w, uint8_t pages, uint8_t x, uint8_t page, uint8_t stride) {
@@ -375,7 +418,7 @@ oled_rotation_t oled_init_user(oled_rotation_t rotation) {
 bool oled_task_user(void) {
     // Own timeout instead of OLED_TIMEOUT: the slave only sees its own key presses,
     // but SPLIT_ACTIVITY_ENABLE syncs the master's activity time to it.
-    if (last_input_activity_elapsed() > OLED_OFF_MS) {
+    if (last_input_activity_elapsed() > IDLE_OFF_MS) {
         oled_off();
         return false;
     }
