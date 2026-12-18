@@ -52,15 +52,18 @@ Build outputs land in the repo root (`*.hex`, `*.uf2`, `*.bin`) and in `.build/`
 
 ## Keymap architecture (`keymap.c`)
 
-- Layers enum: `_QWERTY (0)`, `_COLEMAKDH`, `_LOWER`, `_RAISE`, `_ADJUST`. LOWER/RAISE are custom keycodes (`KC_LOWER`/`KC_RAISE`) handled in `process_record_user` with `update_tri_layer` → holding both gives ADJUST. The ADJUST key on the right thumb also enables it directly. `KC_QWERTY`/`KC_CLMKDH` set the persistent default layer.
-- The **RGB layer indicators** use `rgblight_layers`. `my_rgb_layers[]` (RGBLIGHT_LAYERS_LIST) is indexed by position, and `layer_state_set_user` turns those indices on and off. The index order in the list must match the indices used in `layer_state_set_user`. They don't follow the enum order, so check both when you add or reorder layers.
+- Layers enum: `_QWERTY (0)`, `_LOWER`, `_RAISE`, `_ADJUST` (Colemak-DH was removed in Dec 2026). LOWER/RAISE are custom keycodes (`KC_LOWER`/`KC_RAISE`) handled in `process_record_user` with `update_tri_layer` → holding both gives ADJUST. The ADJUST key on the right thumb also enables it directly.
+- The **RGB layer indicators** use `rgblight_layers`. `my_rgb_layers[]` (RGBLIGHT_LAYERS_LIST) is indexed by position, and `layer_state_set_user` turns those indices on and off. The index order in the list must match the indices used in `layer_state_set_user`. Right now they follow the enum order (0–3). Keep both in sync when you add or reorder layers.
 - The `SET_*` macros build RGBLIGHT segments from LED index ranges, for example `SET_LAYER_ID` lights the indicator, underglow, outer column and thumb LEDs on both halves.
 - `encoder_map` needs one entry per layer. Keep it in sync with the layers enum.
 - `keyboard_post_init_user` forces `rgblight_mode(10)` at boot.
 - The ASCII-art comments above each layer are hand-maintained and can drift from the actual `LAYOUT(...)`. Trust the code.
+- `layers.html` is a visual map of the layers, generated from `keymap.c` and `keyboard.json`. Regenerate it after every keymap change:
+  `python3 -I keyboards/sofle/keymaps/rgb_bonsoirq_via/gen_layers.py keyboards/sofle/keymaps/rgb_bonsoirq_via/keymap.c keyboards/sofle/rev1/keyboard.json keyboards/sofle/keymaps/rgb_bonsoirq_via/layers.html`
+  The script expects layers named `_QWERTY/_LOWER/_RAISE/_ADJUST` (see `LAYER_INFO`) and needs a `LABELS` entry for any new keycode you want shown nicely.
 
 ## Config gotchas (`config.h` / `rules.mk`)
 
-- Despite the keymap name, `VIA_ENABLE` is **not** set in `rules.mk`, so VIA doesn't currently work with this firmware.
-- `config.h` was adapted from the stock `rgb_default` keymap and contains dead or duplicated defines. Example: the `RGB_MATRIX_*` block only applies if `RGB_MATRIX_ENABLE` is set, and it isn't.
+- **VIA is enabled** (`VIA_ENABLE = yes`, the default of 4 dynamic layers matches the keymap). The active keymap is stored on the keyboard, and VIA edits take priority over `keymap.c`. After you change `keymap.c` and flash, the user must clear the keyboard's memory (`EE_CLR` on ADJUST: second row, second key) to see the change. That also resets the RGB settings.
+- `config.h` was adapted from the stock `rgb_default` keymap. The dead RGB Matrix blocks were removed. Only `RGBLIGHT_EFFECT_RAINBOW_MOOD` is enabled, so `rgblight_mode(10)` in `keyboard_post_init_user` may not select what its number suggests.
 - Use the keycode names of this QMK snapshot (for example `MS_WHLU`, `RGB_HUI`, `QK_BOOT`). If a newer name doesn't compile, check `quantum/keycodes.h`.
