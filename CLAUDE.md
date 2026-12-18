@@ -10,7 +10,7 @@ A personal fork of QMK firmware (`origin` = bonsoirq/qmk_firmware, `upstream` = 
 keyboards/sofle/keymaps/rgb_bonsoirq_via/   # keymap.c, config.h, rules.mk
 ```
 
-Work happens on branch `rgb-via`, rebased onto upstream `master` on 2026-12-18. The pre-rebase state is kept in local branch `rgb-via-pre-rebase`. Everything else in the tree is stock QMK: change it only when there is no other way. Only rebase onto upstream again when the user asks. Afterwards run `make git-submodule`, recompile, and check for renamed or removed keycodes.
+Work happens on branch `rgb-via`, rebased onto upstream `master` on 2026-12-18. Everything else in the tree is stock QMK: change it only when there is no other way. Only rebase onto upstream again when the user asks. Afterwards run `make git-submodule`, recompile, and check for renamed or removed keycodes.
 
 ## Working with the user (hardware in the loop)
 
