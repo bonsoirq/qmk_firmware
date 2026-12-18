@@ -80,3 +80,8 @@
     #define RGBLIGHT_VAL_STEP 17
 #endif
 
+
+// OLEDs: the slave's cat/sparkline and screen timeout need the master's WPM and activity time.
+#define SPLIT_WPM_ENABLE
+#define SPLIT_ACTIVITY_ENABLE
+#define OLED_TIMEOUT 0 // timeout handled in oled_task_user

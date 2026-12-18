@@ -215,31 +215,153 @@ static void render_logo(void) {
     oled_write_raw_P(bonsoirq_logo, sizeof(bonsoirq_logo));
 }
 
-static void print_status_narrow(void) {
-    oled_write_P(PSTR("\n\n"), false);
-    oled_write_ln_P(PSTR("Sofle\nRGB"), false);
+#include "oled_art.h"
 
-    oled_write_ln_P(PSTR(""), false);
-    oled_write_ln_P(PSTR("Qwrt"), false);
-    oled_write_P(PSTR("\n\n"), false);
+#define OLED_SPLASH_MS 2500   // slave shows the logo after boot
+#define OLED_SAVER_MS 30000   // idle time before the slave starfield
+#define OLED_OFF_MS 120000    // idle time before both screens turn off
 
-    // Print current layer
-    oled_write_ln_P(PSTR("LAYER"), false);
-    switch (get_highest_layer(layer_state)) {
-        case _QWERTY:
-            oled_write_P(PSTR("Base\n"), false);
+// Copy a page-ordered bitmap (w px wide, `pages` tall) into the buffer at x/page.
+static void blit(const char *data, uint8_t w, uint8_t pages, uint8_t x, uint8_t page, uint8_t stride) {
+    for (uint8_t p = 0; p < pages; p++) {
+        for (uint8_t i = 0; i < w; i++) {
+            oled_write_raw_byte(pgm_read_byte(data + p * w + i), (page + p) * stride + x + i);
+        }
+    }
+}
+
+// Master: 32x128 portrait, 5 chars x 16 lines.
+static void render_master(void) {
+    static const char *const icons[] = {icon_base, icon_lower, icon_raise, icon_adjust};
+    static const char names[][6]    = {" BASE", "LOWER", "RAISE", " ADJ "};
+    uint8_t layer = get_highest_layer(layer_state);
+    if (layer > _ADJUST) layer = _QWERTY;
+    blit(icons[layer], 32, 4, 0, 0, 32);
+    oled_set_cursor(0, 4);
+    oled_write(names[layer], false);
+
+    led_t leds = host_keyboard_led_state();
+    oled_set_cursor(0, 6);
+    oled_write_P(PSTR(" CAP "), leds.caps_lock);
+    oled_set_cursor(0, 7);
+    oled_write_P(PSTR(" NUM "), leds.num_lock);
+
+    uint8_t mods = get_mods() | get_oneshot_mods();
+    oled_set_cursor(0, 9);
+    oled_write_char(' ', false);
+    oled_write_char('S', mods & MOD_MASK_SHIFT);
+    oled_write_char(' ', false);
+    oled_write_char('C', mods & MOD_MASK_CTRL);
+    oled_write_char(' ', false);
+    oled_set_cursor(0, 10);
+    oled_write_char(' ', false);
+    oled_write_char('A', mods & MOD_MASK_ALT);
+    oled_write_char(' ', false);
+    oled_write_char('G', mods & MOD_MASK_GUI);
+    oled_write_char(' ', false);
+
+#ifdef RGBLIGHT_ENABLE
+    // RGB on/off pill + brightness bar
+    oled_set_cursor(0, 12);
+    oled_write_P(PSTR(" RGB "), rgblight_is_enabled());
+    uint8_t fill = (uint16_t)rgblight_get_val() * 26 / 255;
+    for (uint8_t x = 1; x <= 30; x++) {
+        for (uint8_t y = 105; y <= 110; y++) {
+            bool edge = x == 1 || x == 30 || y == 105 || y == 110;
+            oled_write_pixel(x, y, edge || x - 2 < fill);
+        }
+    }
+#endif
+}
+
+// Slave: 128x32 landscape. Cat on the left 64 px, WPM sparkline on the right.
+static uint8_t wpm_hist[62]; // one sample per second, x = 66..127
+
+static void sample_wpm(void) {
+    static uint16_t t;
+    if (timer_elapsed(t) < 1000) return;
+    t = timer_read();
+    memmove(wpm_hist, wpm_hist + 1, sizeof(wpm_hist) - 1);
+    wpm_hist[sizeof(wpm_hist) - 1] = get_current_wpm();
+}
+
+// Bongo cat (frames from keyboards/horrortroll/handwired_k552/lib/bongocat.c): idle loop, paws up when typing slowly, tapping when fast.
+static void render_cat(uint8_t wpm) {
+    static const char *const idle[] = {cat_idle0, cat_idle1, cat_idle2, cat_idle3, cat_idle4};
+    static uint16_t          t;
+    static uint8_t           n;
+    // tap faster the faster you type; the idle loop runs at a calm 200 ms per frame
+    if (timer_elapsed(t) > (wpm < 20 ? 200 : wpm > 100 ? 80 : 240 - wpm * 8 / 5)) {
+        t = timer_read();
+        n++;
+    }
+    const char *frame = wpm == 0 ? idle[n % 5] : wpm < 20 ? cat_prep : n % 2 ? cat_tap1 : cat_tap0;
+    blit(frame, 64, 4, 0, 0, OLED_DISPLAY_WIDTH);
+}
+
+static void render_sparkline(uint8_t wpm) {
+    oled_set_cursor(11, 0);
+    oled_write_P(PSTR("WPM "), false);
+    oled_write(get_u8_str(wpm, ' '), false);
+
+    uint8_t max = 40;
+    for (uint8_t i = 0; i < sizeof(wpm_hist); i++) {
+        if (wpm_hist[i] > max) max = wpm_hist[i];
+    }
+    for (uint8_t i = 0; i < sizeof(wpm_hist); i++) {
+        uint8_t h = (uint16_t)wpm_hist[i] * 21 / max; // y 10..31, baseline at 31
+        for (uint8_t y = 10; y < 31; y++) {
+            oled_write_pixel(66 + i, y, y >= 31 - h);
+        }
+        oled_write_pixel(66 + i, 31, true);
+    }
+}
+
+#define STAR_COUNT 24
+static struct {
+    uint8_t x, y, speed;
+} stars[STAR_COUNT];
+
+static void render_starfield(bool init) {
+    for (uint8_t i = 0; i < STAR_COUNT; i++) {
+        if (init) {
+            stars[i].x     = rand() % OLED_DISPLAY_WIDTH;
+            stars[i].y     = rand() % OLED_DISPLAY_HEIGHT;
+            stars[i].speed = 1 + rand() % 3;
+        }
+        oled_write_pixel(stars[i].x, stars[i].y, false);
+        if (stars[i].x < stars[i].speed) {
+            stars[i].x = OLED_DISPLAY_WIDTH - 1;
+            stars[i].y = rand() % OLED_DISPLAY_HEIGHT;
+        } else {
+            stars[i].x -= stars[i].speed;
+        }
+        oled_write_pixel(stars[i].x, stars[i].y, true);
+    }
+}
+
+static void render_slave(void) {
+    enum { SPLASH, MAIN, SAVER };
+    static uint8_t view = SPLASH;
+    uint8_t        next = timer_read32() < OLED_SPLASH_MS ? SPLASH : last_input_activity_elapsed() > OLED_SAVER_MS ? SAVER : MAIN;
+    bool           init = next != view;
+    if (init) {
+        oled_clear();
+        view = next;
+    }
+    sample_wpm();
+    uint8_t wpm = get_current_wpm();
+    switch (view) {
+        case SPLASH:
+            render_logo();
             break;
-        case _RAISE:
-            oled_write_P(PSTR("Raise"), false);
+        case MAIN:
+            render_cat(wpm);
+            render_sparkline(wpm);
             break;
-        case _LOWER:
-            oled_write_P(PSTR("Lower"), false);
+        case SAVER:
+            render_starfield(init);
             break;
-        case _ADJUST:
-            oled_write_P(PSTR("Adj\n"), false);
-            break;
-        default:
-            oled_write_ln_P(PSTR("Undef"), false);
     }
 }
 
@@ -251,10 +373,17 @@ oled_rotation_t oled_init_user(oled_rotation_t rotation) {
 }
 
 bool oled_task_user(void) {
+    // Own timeout instead of OLED_TIMEOUT: the slave only sees its own key presses,
+    // but SPLIT_ACTIVITY_ENABLE syncs the master's activity time to it.
+    if (last_input_activity_elapsed() > OLED_OFF_MS) {
+        oled_off();
+        return false;
+    }
+    oled_on();
     if (is_keyboard_master()) {
-        print_status_narrow();
+        render_master();
     } else {
-        render_logo();
+        render_slave();
     }
     return false;
 }
