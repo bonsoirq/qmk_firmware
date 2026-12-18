@@ -140,17 +140,17 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
 // RGB layer indicators. The order of this list defines the indices used in layer_state_set_user.
 // BASE: only the indicator LED, so the underglow shows the animated effect.
 const rgblight_segment_t PROGMEM layer_qwerty_lights[] = RGBLIGHT_LAYER_SEGMENTS(
-    {0, 1, HSV_OVERRIDE(HSV_GOLDENROD, INDICATOR_BRIGHTNESS)},
-    {35+0, 1, HSV_OVERRIDE(HSV_GOLDENROD, INDICATOR_BRIGHTNESS)}
+    {0, 1, HSV_OVERRIDE(HSV_TEAL, INDICATOR_BRIGHTNESS)},
+    {35+0, 1, HSV_OVERRIDE(HSV_TEAL, INDICATOR_BRIGHTNESS)}
 );
 const rgblight_segment_t PROGMEM layer_lower_lights[] = RGBLIGHT_LAYER_SEGMENTS(
-    SET_LAYER_ID(HSV_TEAL)
-);
-const rgblight_segment_t PROGMEM layer_raise_lights[] = RGBLIGHT_LAYER_SEGMENTS(
     SET_LAYER_ID(HSV_BLUE)
 );
+const rgblight_segment_t PROGMEM layer_raise_lights[] = RGBLIGHT_LAYER_SEGMENTS(
+    SET_LAYER_ID(HSV_MAGENTA)
+);
 const rgblight_segment_t PROGMEM layer_adjust_lights[] = RGBLIGHT_LAYER_SEGMENTS(
-    SET_LAYER_ID(HSV_PURPLE)
+    SET_LAYER_ID(HSV_WHITE)
 );
 
 // Caps Lock: indicator + thumb LEDs red on both halves.
@@ -304,7 +304,7 @@ static void render_master(void) {
     oled_write_char(' ', false);
 
 #ifdef RGBLIGHT_ENABLE
-    // RGB on/off pill + brightness bar
+    // RGB on/off pill + brightness bar (line 12-13)
     oled_set_cursor(0, 12);
     oled_write_P(PSTR(" RGB "), rgblight_is_enabled());
     uint8_t fill = (uint16_t)rgblight_get_val() * 26 / 255;
@@ -314,6 +314,26 @@ static void render_master(void) {
             oled_write_pixel(x, y, edge || x - 2 < fill);
         }
     }
+
+    // Effect name + variant (line 14, e.g. "GRAD3": UG_NEXT steps through every variant) and hue (line 15, teal = 128)
+    static const struct {
+        uint8_t first;
+        char    name[5];
+    } effects[] = {
+        {RGBLIGHT_MODE_TWINKLE, "TWNK"},         {RGBLIGHT_MODE_STATIC_GRADIENT, "GRAD"}, {RGBLIGHT_MODE_SNAKE, "SNAK"},
+        {RGBLIGHT_MODE_RAINBOW_SWIRL, "SWRL"},   {RGBLIGHT_MODE_RAINBOW_MOOD, "MOOD"},    {RGBLIGHT_MODE_BREATHING, "BRTH"},
+        {RGBLIGHT_MODE_STATIC_LIGHT, "STAT"},
+    };
+    uint8_t mode = rgblight_get_mode();
+    uint8_t e    = 0;
+    while (e < ARRAY_SIZE(effects) - 1 && mode < effects[e].first) e++;
+    oled_set_cursor(0, 14);
+    oled_write(effects[e].name, false);
+    oled_write_char('0' + (mode - effects[e].first) % 10, false);
+    oled_set_cursor(0, 15);
+    oled_write_P(PSTR("H"), false);
+    oled_write(get_u8_str(rgblight_get_hue(), '0'), false);
+    oled_write_P(PSTR(" "), false);
 #endif
 }
 
